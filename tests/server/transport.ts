@@ -126,7 +126,6 @@ export function testPolicy(overrides: Partial<ProvenancePolicy> = {}): Provenanc
     allowedIngestion: ["test-transport"],
     allowedHosts: PRODUCTION_HOSTS,
     maxEvidenceAgeMs: 15 * 60_000,
-    production: false,
     ...overrides,
   };
 }

@@ -413,7 +413,6 @@ describe("production configuration", () => {
     expect(productionViolations(good)).toEqual([]);
     const p = runtimePolicy(good);
     expect(p.allowedIngestion).toEqual(["live-http"]);
-    expect(p.production).toBe(true);
   });
 
   it("PGlite, a non-Postgres URL or a plain-HTTP database is refused in production", () => {

@@ -27,8 +27,6 @@ export interface ProvenancePolicy {
   /** Hosts each provider's evidence may come from. */
   allowedHosts: Readonly<Record<string, readonly string[]>>;
   maxEvidenceAgeMs: number;
-  /** True only for the production configuration. Used by the publish gate's messages. */
-  production: boolean;
 }
 
 /** Returns every production requirement that the environment violates. Empty means compliant. */
@@ -118,6 +116,5 @@ export function runtimePolicy(env: ServerEnv = getEnv()): ProvenancePolicy {
     allowedIngestion: ["live-http"],
     allowedHosts: PRODUCTION_HOSTS,
     maxEvidenceAgeMs: env.ATTESTATION_MAX_EVIDENCE_AGE_SECONDS * 1000,
-    production: env.APP_ENV === "production",
   };
 }
