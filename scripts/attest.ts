@@ -1,4 +1,5 @@
 import "server-only";
+import { describeError } from "@/server/diagnostics/describe-error";
 import { openDatabase } from "@/server/db/client";
 import { applyMigrations } from "@/server/db/migrate";
 import { getEnv } from "@/server/env";
@@ -25,6 +26,7 @@ async function main() {
   try {
     await applyMigrations(handle);
     const rpc = new Web3Rpc(env.SOLANA_RPC_URL, env.SOLANA_CLUSTER);
+    await rpc.assertCluster();
     const deps = {
       policy: runtimePolicy(env),
       db: handle.db,
@@ -44,6 +46,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error("Attestation failed:", err instanceof Error ? err.message : err);
+  console.error("Attestation failed:", describeError(err));
   process.exit(1);
 });

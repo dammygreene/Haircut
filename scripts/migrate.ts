@@ -1,4 +1,5 @@
 import "server-only";
+import { describeError } from "@/server/diagnostics/describe-error";
 import { openDatabase } from "@/server/db/client";
 import { applyMigrations } from "@/server/db/migrate";
 import { countRows } from "@/server/db/repo";
@@ -18,6 +19,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error("Migration failed:", err instanceof Error ? err.message : err);
+  console.error("Migration failed:", describeError(err));
   process.exit(1);
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { describeError } from "@/server/diagnostics/describe-error";
 import { openDatabase } from "@/server/db/client";
 import { applyMigrations } from "@/server/db/migrate";
 import { getEnv } from "@/server/env";
@@ -35,6 +36,6 @@ async function main() {
 }
 
 main().catch((err: unknown) => {
-  console.error("Refresh failed:", err instanceof Error ? err.message : err);
+  console.error("Refresh failed:", describeError(err));
   process.exit(1);
 });

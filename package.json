@@ -15,11 +15,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --conditions=react-server scripts/migrate.ts",
-    "refresh": "tsx --conditions=react-server scripts/refresh.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/migrate.ts",
+    "refresh": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/refresh.ts",
     "seed:recorded": "tsx --conditions=react-server scripts/seed-recorded.ts",
     "format": "prettier --write .",
-    "attest": "tsx --conditions=react-server scripts/attest.ts"
+    "attest": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/attest.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.1",
