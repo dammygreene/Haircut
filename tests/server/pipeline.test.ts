@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { openPglite, type DbHandle } from "@/server/db/client";
@@ -7,16 +5,16 @@ import { applyMigrations } from "@/server/db/migrate";
 import { assessments, assessmentScenarios, collateralListings, refreshRuns, assets } from "@/server/db/schema";
 import { countRows, findAssessmentByPublicId, RunInProgressError } from "@/server/db/repo";
 import { refreshAsset, type PipelineSources } from "@/server/pipeline/refresh";
-import { recordedFetch, recordedSources } from "@/server/pipeline/sources";
+import { recordedSources, recordedFetch } from "@/server/pipeline/sources";
+import { syntheticCompleteFetch } from "./transport";
 import { CoinGeckoClient } from "@/server/providers/coingecko";
 import { fetchKaminoReserves } from "@/server/collateral/kamino";
 import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
 import { getQuoteOnly } from "@/server/providers/jupiter";
-import { computeReportDigest, buildReportObject } from "@/domain/canonical";
+import { assessmentDigest } from "@/domain/report";
 import { SOLANA_MINTS } from "@/domain/methodology";
 
 const SOL = SOLANA_MINTS.SOL;
-const fx = (p: string) => readFileSync(join(process.cwd(), "tests/fixtures", p), "utf8");
 const noSleep = async () => {};
 
 /** drizzle wraps driver errors; the database message is on the cause. */
@@ -169,45 +167,6 @@ describe("refresh pipeline, recorded fixtures", () => {
   });
 });
 
-/**
- * Test-only synthetic inputs. They make an otherwise-recorded SOL run complete so the
- * attestation path can be exercised offline. They are never stored as live or recorded data:
- * the test uses a separate database and checks the labels.
- */
-function syntheticCompleteFetch(): typeof fetch {
-  const base = recordedFetch();
-  const orca = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
-  return (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-    if (url.includes("/tokens/So11111111111111111111111111111111111111112/pools")) {
-      const body = JSON.parse(fx("coingecko/sol-top-pools.json")) as { data: Array<{ id: string; attributes: Record<string, unknown>; relationships: unknown }> };
-      const clone = JSON.parse(JSON.stringify(body.data.find((p) => p.attributes.address === orca)));
-      clone.attributes.address = "SyntheticTestPool1111111111111111111111111111";
-      clone.attributes.name = "SYNTHETIC / SOL (test only)";
-      clone.attributes.reserve_in_usd = "5000000";
-      clone.attributes.base_token_price_usd = "64.9";
-      body.data.push(clone);
-      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-    }
-    if (url.includes(`/pools/${orca}/ohlcv/day`) || url.includes("/ohlcv/day")) {
-      // 30 synthetic daily candles, deterministic. Test data only.
-      const rows = Array.from({ length: 30 }, (_, i) => {
-        const close = 60 + ((i * 7) % 11) * 0.5;
-        return [1796256000 - i * 86400, close, close + 1, close - 1, close + 0.25, 1000000 + i];
-      });
-      return new Response(JSON.stringify({ data: { attributes: { ohlcv_list: rows } } }), { status: 200, headers: { "content-type": "application/json" } });
-    }
-    if (url.includes("/swap/v2/order")) {
-      // Synthetic quote for the requested amount, at 64.5 USDC per SOL. Test data only.
-      const requested = new URL(url).searchParams.get("amount") ?? "0";
-      const out = (BigInt(requested) * 645n) / 10000n;
-      const body = { ...JSON.parse(fx("jupiter/order-sol-to-usdc-1sol.json")), inAmount: requested, outAmount: out.toString(), priceImpactPct: "0.0002" };
-      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
-    }
-    return base(input, init);
-  }) as unknown as typeof fetch;
-}
-
 describe("refresh pipeline, complete path (synthetic test inputs)", () => {
   it("produces a complete assessment whose stored snapshots reproduce the report hash", async () => {
     const h = await freshDb();
@@ -220,17 +179,14 @@ describe("refresh pipeline, complete path (synthetic test inputs)", () => {
     expect(row?.completeness).toBe("HIGH");
     expect(row?.quoteOutputUsd).not.toBeNull();
 
-    // Recompute the digest from the stored, immutable snapshots only (what verification will do).
-    const asset = (row!.inputSnapshot as { riskInput: { asset: { network: string; mint: string; symbol: string; name: string } } }).riskInput.asset;
-    const recomputed = computeReportDigest(
-      buildReportObject({
-        assessmentShortId: row!.publicId,
-        assessedAt: row!.assessedAt.toISOString(),
-        asset: { network: asset.network, mint: asset.mint, symbol: asset.symbol, name: asset.name },
-        inputs: row!.inputSnapshot,
-        results: row!.resultSnapshot,
-      }),
-    );
+    // Recompute the digest from the stored, immutable columns only (what verification does).
+    const recomputed = assessmentDigest({
+      publicId: row!.publicId,
+      assessedAt: row!.assessedAt.toISOString(),
+      classification: { status: row!.status, dataMode: row!.dataMode, completeness: row!.completeness, collateralStatus: row!.collateralStatus },
+      inputs: row!.inputSnapshot,
+      results: row!.resultSnapshot,
+    });
     expect(recomputed).toBe(row!.reportHash);
     expect(row!.reportHash).toMatch(/^[0-9a-f]{64}$/);
     await h.close();

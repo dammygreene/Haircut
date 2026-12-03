@@ -63,11 +63,23 @@ export function sha256Hex(text: string): string {
   return createHash("sha256").update(Buffer.from(text, "utf8")).digest("hex");
 }
 
+/**
+ * Security-relevant status fields. They are stored in columns, so they are bound into the digest
+ * as well. Otherwise a change to any of them would leave the committed hash valid.
+ */
+export interface AssessmentClassification {
+  status: string;
+  dataMode: string;
+  completeness: string;
+  collateralStatus: string;
+}
+
 export interface ReportEnvelopeInput {
   /** Public short identifier of the assessment, bound into the digest. */
   assessmentShortId: string;
   assessedAt: string;
   asset: { network: string; mint: string; symbol: string; name: string };
+  assessment: AssessmentClassification;
   inputs: unknown;
   results: unknown;
 }
@@ -81,6 +93,7 @@ export function buildReportObject(envelope: ReportEnvelopeInput): Record<string,
     assessmentShortId: envelope.assessmentShortId,
     assessedAt: normaliseTimestamp(envelope.assessedAt),
     asset: envelope.asset,
+    assessment: envelope.assessment,
     inputs: envelope.inputs,
     results: envelope.results,
   };

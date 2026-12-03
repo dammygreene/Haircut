@@ -8,7 +8,7 @@
 
 export const METHODOLOGY_VERSION = "0.1.0";
 export const METHODOLOGY_LAST_UPDATED = "2026-12-03";
-export const CANONICALIZATION_VERSION = "haircut-canon-1";
+export const CANONICALIZATION_VERSION = "haircut-canon-2";
 
 export const SOLANA_MINTS = {
   SOL: "So11111111111111111111111111111111111111112",

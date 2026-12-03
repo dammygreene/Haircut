@@ -172,6 +172,22 @@ export async function verifyOnchain(args: {
   return finish();
 }
 
+/** Digest recomputed from the stored row alone: snapshots and every bound status column. */
+function recomputeDigest(a: typeof assessments.$inferSelect): string {
+  return assessmentDigest({
+    publicId: a.publicId,
+    assessedAt: a.assessedAt.toISOString(),
+    classification: {
+      status: a.status,
+      dataMode: a.dataMode,
+      completeness: a.completeness,
+      collateralStatus: a.collateralStatus,
+    },
+    inputs: a.inputSnapshot,
+    results: a.resultSnapshot,
+  });
+}
+
 /** Reads the assessment and the attestation and returns the current view. Verification is not re-run. */
 export async function getAttestationView(db: Db, publicId: string): Promise<AttestationView | null> {
   const a = await findAssessmentByPublicId(db, publicId);
@@ -187,7 +203,7 @@ export async function verifyAndRecord(deps: PublishDeps, publicId: string): Prom
   const row = await findAttestationForAssessment(deps.db, a.id);
   if (!row) return toView(null);
 
-  const recomputed = assessmentDigest({ publicId: a.publicId, assessedAt: a.assessedAt.toISOString(), inputs: a.inputSnapshot, results: a.resultSnapshot });
+  const recomputed = recomputeDigest(a);
   const result = await verifyOnchain({
     rpc: deps.rpc,
     publicId: a.publicId,
@@ -234,7 +250,7 @@ export async function requestAttestation(deps: PublishDeps, publicId: string): P
   if (a.status !== "complete") {
     throw new AttestationRequestError(422, "ASSESSMENT_NOT_COMPLETE", "Only complete assessments can be attested. This one is incomplete.");
   }
-  const recomputed = assessmentDigest({ publicId: a.publicId, assessedAt: a.assessedAt.toISOString(), inputs: a.inputSnapshot, results: a.resultSnapshot });
+  const recomputed = recomputeDigest(a);
   if (recomputed !== a.reportHash) {
     throw new AttestationRequestError(500, "INTEGRITY_FAILED", "The stored report no longer matches its digest. Nothing was published.");
   }

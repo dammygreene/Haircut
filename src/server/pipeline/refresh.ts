@@ -14,7 +14,7 @@ import {
 import type { CoinGeckoClient } from "@/server/providers/coingecko";
 import { ProviderError } from "@/server/providers/http";
 import type { JupiterQuote } from "@/server/providers/jupiter";
-import { classifyCollateral, type CollateralClassification, type CollateralSource } from "@/domain/collateral";
+import { classifyCollateral, type CollateralClassification, type CollateralSource, type ManualReview } from "@/domain/collateral";
 import { runRiskEngine, RiskInputError, type RiskResult } from "@/domain/engine";
 import { evaluatePools } from "@/domain/pools";
 import { CANONICALIZATION_VERSION, METHODOLOGY, OUTPUT_ASSETS, SOLANA_MINTS } from "@/domain/methodology";
@@ -51,6 +51,8 @@ export interface PipelineSources {
   quote: (args: { inputMint: string; outputMint: string; amountRaw: string }) => Promise<JupiterQuote>;
   /** Returns one collateral source per curated market. */
   collateral: () => Promise<CollateralSource[]>;
+  /** Curated WATCHLIST reviews. Defaults to the registry; injectable so the review path can be tested. */
+  manualReviews?: Readonly<Record<string, ManualReview>>;
 }
 
 export interface ProviderCall {
@@ -238,6 +240,7 @@ export async function refreshAsset(
 
     // 6. Collateral evidence. A failed source is recorded and classified NOT_VERIFIED.
     const markets = await sources.collateral();
+    const reviews = sources.manualReviews ?? MANUAL_REVIEWS;
     for (const src of markets) {
       calls.push({
         name: "collateral.kamino.reserves",
@@ -249,8 +252,8 @@ export async function refreshAsset(
       });
     }
     const collateralList = markets.length > 0
-      ? markets.map((src) => classifyCollateral(args.mint, src, MANUAL_REVIEWS[args.mint] ?? null))
-      : [classifyCollateral(args.mint, null, MANUAL_REVIEWS[args.mint] ?? null)];
+      ? markets.map((src) => classifyCollateral(args.mint, src, reviews[args.mint] ?? null))
+      : [classifyCollateral(args.mint, null, reviews[args.mint] ?? null)];
     const primary = pickPrimaryCollateral(collateralList);
 
     // 7. Risk engine (pure).
@@ -293,7 +296,13 @@ export async function refreshAsset(
       dataMode: sources.mode,
     };
     const results = { riskResult: result };
-    const reportHash = assessmentDigest({ publicId, assessedAt, inputs, results });
+    const classification = {
+      status,
+      dataMode: sources.mode,
+      completeness: result.completeness.level,
+      collateralStatus: primary.status,
+    };
+    const reportHash = assessmentDigest({ publicId, assessedAt, classification, inputs, results });
 
     // 10. Persist the assessment and close the run in one transaction.
     const values: AssessmentInsert = {

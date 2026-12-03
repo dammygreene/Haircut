@@ -1,4 +1,4 @@
-import { buildReportObject, computeReportDigest } from "./canonical";
+import { buildReportObject, computeReportDigest, type AssessmentClassification } from "./canonical";
 
 /**
  * The single definition of "the report" that gets hashed. Both the refresh pipeline and the
@@ -8,6 +8,8 @@ import { buildReportObject, computeReportDigest } from "./canonical";
 export interface StoredAssessmentParts {
   publicId: string;
   assessedAt: string;
+  /** Status columns of the assessment row. Bound into the digest so they cannot change unnoticed. */
+  classification: AssessmentClassification;
   inputs: unknown;
   results: unknown;
 }
@@ -26,6 +28,7 @@ export function assessmentReport(parts: StoredAssessmentParts): Record<string, u
     assessmentShortId: parts.publicId,
     assessedAt: parts.assessedAt,
     asset: assetFromInputs(parts.inputs),
+    assessment: parts.classification,
     inputs: parts.inputs,
     results: parts.results,
   });

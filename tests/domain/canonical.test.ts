@@ -56,6 +56,7 @@ describe("timestamps", () => {
         assessmentShortId: base.assessmentShortId,
         assessedAt: "2026-12-03T14:00:00+02:00",
         asset: { network: "solana", mint: "m", symbol: "S", name: "N" },
+        assessment: CLASSIFICATION,
         inputs: { x: "1" },
         results: { y: "2" },
       }),
@@ -65,6 +66,7 @@ describe("timestamps", () => {
         assessmentShortId: base.assessmentShortId,
         assessedAt: "2026-12-03T12:00:00Z",
         asset: { network: "solana", mint: "m", symbol: "S", name: "N" },
+        assessment: CLASSIFICATION,
         inputs: { x: "1" },
         results: { y: "2" },
       }),
@@ -77,12 +79,15 @@ describe("timestamps", () => {
   });
 });
 
+const CLASSIFICATION = { status: "complete", dataMode: "live", completeness: "HIGH", collateralStatus: "VERIFIED_ACCEPTED" };
+
 describe("report digest", () => {
-  const make = (overrides: Partial<{ inputs: unknown; results: unknown; assessedAt: string }> = {}) =>
+  const make = (overrides: Partial<{ inputs: unknown; results: unknown; assessedAt: string; classification: typeof CLASSIFICATION }> = {}) =>
     buildReportObject({
       assessmentShortId: "ABCDEFGHJK",
       assessedAt: overrides.assessedAt ?? "2026-12-03T12:00:00.000Z",
       asset: { network: "solana", mint: "So11111111111111111111111111111111111111112", symbol: "SOL", name: "Wrapped SOL" },
+      assessment: overrides.classification ?? CLASSIFICATION,
       inputs: overrides.inputs ?? { quantity: "1500.000000000", price: "65.00" },
       results: overrides.results ?? { marketValueUsd: "97500.000000" },
     });
@@ -103,6 +108,14 @@ describe("report digest", () => {
     expect(computeReportDigest(make({ assessedAt: "2026-12-03T12:00:01.000Z" }))).not.toBe(base);
   });
 
+  it("changes when a status or classification field changes", () => {
+    const base = computeReportDigest(make());
+    expect(computeReportDigest(make({ classification: { ...CLASSIFICATION, status: "incomplete" } }))).not.toBe(base);
+    expect(computeReportDigest(make({ classification: { ...CLASSIFICATION, dataMode: "recorded" } }))).not.toBe(base);
+    expect(computeReportDigest(make({ classification: { ...CLASSIFICATION, completeness: "MEDIUM" } }))).not.toBe(base);
+    expect(computeReportDigest(make({ classification: { ...CLASSIFICATION, collateralStatus: "WATCHLIST" } }))).not.toBe(base);
+  });
+
   it("is unaffected by UI-only fields that are not part of the report object", () => {
     const report = make();
     const withUiNoise = { ...report, uiExpanded: true, pageViews: 99 };
@@ -114,7 +127,7 @@ describe("report digest", () => {
   it("binds the methodology and canonicalisation versions", () => {
     const report = make();
     expect(report.methodologyVersion).toBe("0.1.0");
-    expect(report.canonicalizationVersion).toBe("haircut-canon-1");
+    expect(report.canonicalizationVersion).toBe("haircut-canon-2");
   });
 });
 
