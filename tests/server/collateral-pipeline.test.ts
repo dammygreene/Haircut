@@ -4,13 +4,9 @@ import { openPglite } from "@/server/db/client";
 import { applyMigrations } from "@/server/db/migrate";
 import { assessments, collateralListings } from "@/server/db/schema";
 import { refreshAsset, type PipelineSources } from "@/server/pipeline/refresh";
-import { CoinGeckoClient } from "@/server/providers/coingecko";
-import { getQuoteOnly } from "@/server/providers/jupiter";
-import { fetchKaminoReserves } from "@/server/collateral/kamino";
-import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
 import { SOLANA_MINTS } from "@/domain/methodology";
 import type { ManualReview } from "@/domain/collateral";
-import { kaminoOverrideFetch, noSleep } from "./transport";
+import { kaminoOverrideFetch, testSources } from "./transport";
 
 /**
  * The four collateral states (FR-05), each driven through the complete refresh pipeline.
@@ -21,15 +17,7 @@ const SOL = SOLANA_MINTS.SOL;
 const SOL_RESERVE_MINT = "So11111111111111111111111111111111111111112";
 
 function sourcesWith(fetchImpl: typeof fetch, manualReviews?: Record<string, ManualReview>): PipelineSources {
-  const cg = new CoinGeckoClient({ baseUrl: "https://recorded.invalid/api/v3", apiKey: "t", fetchImpl, sleep: noSleep, useCache: false });
-  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: noSleep };
-  return {
-    mode: "recorded",
-    coingecko: cg,
-    quote: (a) => getQuoteOnly(jup, a),
-    collateral: () => Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: noSleep }))),
-    manualReviews,
-  };
+  return testSources(fetchImpl, { manualReviews });
 }
 
 async function run(sources: PipelineSources) {

@@ -5,6 +5,7 @@ import { getEnv } from "@/server/env";
 import { Web3Rpc } from "@/server/attestation/rpc";
 import { publisherFromEnv } from "@/server/attestation/publisher";
 import { requestAttestation, verifyAndRecord } from "@/server/attestation/service";
+import { runtimePolicy } from "@/server/provenance/policy";
 
 /**
  * Publishes (or resumes) the Memo attestation for one assessment, then verifies it on-chain.
@@ -25,6 +26,7 @@ async function main() {
     await applyMigrations(handle);
     const rpc = new Web3Rpc(env.SOLANA_RPC_URL, env.SOLANA_CLUSTER);
     const deps = {
+      policy: runtimePolicy(env),
       db: handle.db,
       rpc,
       publisher: publisherFromEnv(),

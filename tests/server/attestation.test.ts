@@ -6,17 +6,13 @@ import { openPglite, type Db } from "@/server/db/client";
 import { applyMigrations } from "@/server/db/migrate";
 import { assessments, attestations } from "@/server/db/schema";
 import { refreshAsset, type PipelineSources } from "@/server/pipeline/refresh";
-import { CoinGeckoClient } from "@/server/providers/coingecko";
-import { getQuoteOnly } from "@/server/providers/jupiter";
-import { fetchKaminoReserves } from "@/server/collateral/kamino";
-import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
 import { requestAttestation, verifyOnchain, getAttestationView, AttestationRequestError, type PublishDeps } from "@/server/attestation/service";
 import { findAttestationForAssessment } from "@/server/db/repo";
 import { assessmentDigest } from "@/domain/report";
 import { MEMO_PROGRAM_CURRENT } from "@/server/attestation/constants";
 import type { SignatureStatus, SolanaRpc, FetchedTransaction } from "@/server/attestation/rpc";
 import { SOLANA_MINTS } from "@/domain/methodology";
-import { fixtureTransport, noSleep, syntheticCompleteFetch } from "./transport";
+import { fixtureTransport, noSleep, syntheticCompleteFetch, testPolicy, testSources } from "./transport";
 import { buildMemoPayload } from "@/domain/canonical";
 
 /**
@@ -74,53 +70,50 @@ async function freshDb(): Promise<Db> {
 
 /**
  * Sources for a complete assessment. The transport is the shared synthetic one (tests/server/transport.ts):
- * a second, test-only pool is added so the methodology's two-pool rule is met. mode "live" is set
- * only for this in-memory test database. The status is derived by the pipeline at insertion time.
+ * a second, test-only pool is added so the methodology's two-pool rule is met. Evidence is marked
+ * test-transport, so only the test policy accepts it. The status is derived by the pipeline.
  */
-function completeLiveSources(): PipelineSources {
-  const fetchImpl = syntheticCompleteFetch();
-  const cg = new CoinGeckoClient({ baseUrl: "https://recorded.invalid/api/v3", apiKey: "t", fetchImpl, sleep: noSleep, useCache: false });
-  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: noSleep };
-  return {
-    mode: "live",
-    coingecko: cg,
-    quote: (a) => getQuoteOnly(jup, a),
-    collateral: () => Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: noSleep }))),
-  };
+function completeTestSources(): PipelineSources {
+  return testSources(syntheticCompleteFetch());
 }
 
 /** Runs the real pipeline. No status is changed after insertion. */
 async function seedCompleteAssessment(db: Db) {
-  const out = await refreshAsset(db, completeLiveSources(), { mint: SOLANA_MINTS.SOL, runKey: `k-live-${Math.random()}` });
-  if (out.kind !== "assessed" || out.status !== "complete") throw new Error("expected a complete live assessment: " + JSON.stringify(out));
+  const out = await refreshAsset(db, completeTestSources(), { mint: SOLANA_MINTS.SOL, runKey: `k-live-${Math.random()}` });
+  if (out.kind !== "assessed" || out.status !== "complete") throw new Error("expected a complete assessment: " + JSON.stringify(out));
   return out;
 }
 
 async function seedRecordedAssessment(db: Db) {
-  const fetchImpl = fixtureTransport();
-  const cg = new CoinGeckoClient({ baseUrl: "https://recorded.invalid/api/v3", apiKey: "t", fetchImpl, sleep: noSleep, useCache: false });
-  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: noSleep };
-  const out = await refreshAsset(db, {
-    mode: "recorded",
-    coingecko: cg,
-    quote: (a) => getQuoteOnly(jup, a),
-    collateral: () => Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: noSleep }))),
-  }, { mint: SOLANA_MINTS.SOL, runKey: `k-rec-${Math.random()}` });
+  const out = await refreshAsset(db, testSources(fixtureTransport()), { mint: SOLANA_MINTS.SOL, runKey: `k-rec-${Math.random()}` });
   if (out.kind !== "assessed") throw new Error("recorded seed failed");
   return out;
 }
 
 function deps(db: Db, rpc: LedgerRpc, publisher: Keypair, over: Partial<PublishDeps> = {}): PublishDeps {
-  return { db: db, rpc, publisher, publishingEnabled: true, explorerBaseUrl: "", sleep: noSleep, pollAttempts: 3, ...over };
+  return { policy: testPolicy(), db: db, rpc, publisher, publishingEnabled: true, explorerBaseUrl: "", sleep: noSleep, pollAttempts: 3, ...over };
 }
 
 describe("attestation (ledger logic, not devnet)", () => {
-  it("refuses recorded assessments and never sends a transaction", async () => {
+  it("refuses an incomplete recorded assessment and never sends a transaction", async () => {
     const db = await freshDb();
     const seeded = await seedRecordedAssessment(db);
     const rpc = new LedgerRpc();
-    await expect(requestAttestation(deps(db, rpc, Keypair.generate()), seeded.publicId)).rejects.toMatchObject({ code: "ASSESSMENT_NOT_LIVE", httpStatus: 422 });
+    await expect(requestAttestation(deps(db, rpc, Keypair.generate()), seeded.publicId)).rejects.toMatchObject({ code: "ASSESSMENT_NOT_COMPLETE", httpStatus: 422 });
     expect(rpc.sent).toHaveLength(0);
+  });
+
+  it("refuses a complete assessment whose evidence the production policy does not trust, before any row or signature", async () => {
+    const db = await freshDb();
+    const seeded = await seedCompleteAssessment(db);
+    const rpc = new LedgerRpc();
+    const prodLike = testPolicy({ environment: "production", allowedIngestion: ["live-http"] });
+    await expect(requestAttestation(deps(db, rpc, Keypair.generate(), { policy: prodLike }), seeded.publicId)).rejects.toMatchObject({
+      code: "PROVENANCE_REJECTED",
+      httpStatus: 422,
+    });
+    expect(rpc.sent).toHaveLength(0);
+    expect(await findAttestationForAssessment(db, seeded.assessmentId)).toBeNull();
   });
 
   it("publishes once, verifies independently, and is idempotent on repeat", async () => {
@@ -128,7 +121,8 @@ describe("attestation (ledger logic, not devnet)", () => {
     const seeded = await seedCompleteAssessment(db);
     const [row] = await db.select().from(assessments);
     expect(row?.status).toBe("complete");
-    expect(row?.dataMode).toBe("live");
+    // Synthetic evidence is test-transport, so the label derived from it is recorded, never live.
+    expect(row?.dataMode).toBe("recorded");
     const rpc = new LedgerRpc();
     const publisher = Keypair.generate();
     const first = await requestAttestation(deps(db, rpc, publisher), seeded.publicId);

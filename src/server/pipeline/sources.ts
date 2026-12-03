@@ -7,18 +7,22 @@ import { getQuoteOnly, jupiterConfigFromEnv } from "@/server/providers/jupiter";
 import { fetchKaminoReserves } from "@/server/collateral/kamino";
 import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
 import type { PipelineSources } from "@/server/pipeline/refresh";
+import { EvidenceCollector } from "@/server/provenance/collector";
+import { liveCollector } from "@/server/provenance/policy";
+import { randomKeypair } from "@/server/provenance/keys";
 import { SOLANA_MINTS } from "@/domain/methodology";
 
 /** Live sources: real providers, keys read from the server environment only. */
-export function liveSources(): PipelineSources {
-  const cg = new CoinGeckoClient(coinGeckoConfigFromEnv());
-  const jup = jupiterConfigFromEnv();
+export function liveSources(collector: EvidenceCollector = liveCollector()): PipelineSources {
+  const capture = collector.capture;
+  const cg = new CoinGeckoClient({ ...coinGeckoConfigFromEnv(), capture });
+  const jup = { ...jupiterConfigFromEnv(), capture };
   return {
-    mode: "live",
+    evidence: collector,
     coingecko: cg,
     quote: (args) => getQuoteOnly(jup, args),
     collateral: () =>
-      Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId }))),
+      Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, capture }))),
   };
 }
 
@@ -61,23 +65,30 @@ export function recordedFetch(): typeof fetch {
   }) as unknown as typeof fetch;
 }
 
-export function recordedSources(): PipelineSources {
+/** Recorded sources: evidence is marked recorded-fixture under a throwaway key that no policy trusts. */
+export function recordedSources(collector?: EvidenceCollector): PipelineSources {
   const fetchImpl = recordedFetch();
+  const evidence =
+    collector ?? new EvidenceCollector({ ingestionSource: "recorded-fixture", environment: "recorded", signer: randomKeypair() });
+  const capture = evidence.capture;
   const cg = new CoinGeckoClient({
     baseUrl: "https://recorded.invalid/api/v3",
     apiKey: "recorded",
     fetchImpl,
     sleep: async () => {},
     useCache: false,
+    capture,
   });
-  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: async () => {} };
+  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: async () => {}, capture };
   return {
-    mode: "recorded",
+    evidence,
     coingecko: cg,
     quote: (args) => getQuoteOnly(jup, args),
     collateral: () =>
       Promise.all(
-        COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: async () => {} })),
+        COLLATERAL_MARKETS.map((m) =>
+          fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: async () => {}, capture }),
+        ),
       ),
   };
 }

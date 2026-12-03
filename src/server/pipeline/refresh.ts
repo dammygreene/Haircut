@@ -12,6 +12,7 @@ import {
   type AssessmentInsert,
 } from "@/server/db/repo";
 import type { CoinGeckoClient } from "@/server/providers/coingecko";
+import { summarize, type EvidenceCollector, type EvidenceRecord } from "@/server/provenance/collector";
 import { ProviderError } from "@/server/providers/http";
 import type { JupiterQuote } from "@/server/providers/jupiter";
 import { classifyCollateral, type CollateralClassification, type CollateralSource, type ManualReview } from "@/domain/collateral";
@@ -43,10 +44,19 @@ import {
  * assessment, or a reused result for a key that already finished.
  */
 
+/**
+ * Data mode is derived from the evidence, never supplied by the caller. "live" only when the
+ * collector's ingestion source is live-http.
+ */
 export type DataMode = "live" | "recorded";
 
+export function dataModeFor(collector: EvidenceCollector): DataMode {
+  return collector.ingestionSource === "live-http" ? "live" : "recorded";
+}
+
 export interface PipelineSources {
-  mode: DataMode;
+  /** The single-run evidence collector. Every client in this object must capture into it. */
+  evidence: EvidenceCollector;
   coingecko: CoinGeckoClient;
   quote: (args: { inputMint: string; outputMint: string; amountRaw: string }) => Promise<JupiterQuote>;
   /** Returns one collateral source per curated market. */
@@ -108,6 +118,9 @@ export function pickPrimaryCollateral(list: CollateralClassification[]): Collate
   return [...list].sort((a, b) => PRIORITY[b.status] - PRIORITY[a.status])[0]!;
 }
 
+/** Insert input without the evidence, which the pipeline attaches from the collector. */
+type AssessmentValues = Omit<AssessmentInsert, "evidence">;
+
 export async function refreshAsset(
   db: Db,
   sources: PipelineSources,
@@ -115,9 +128,11 @@ export async function refreshAsset(
 ): Promise<RefreshOutcome> {
   if (!curatedAssetByMint(args.mint)) throw new UnknownAssetError(args.mint);
   const now = args.now ?? (() => new Date());
+  sources.evidence.claim();
+  const mode = dataModeFor(sources.evidence);
 
   // 1. Idempotency first: a finished key returns its assessment with no provider call.
-  const begun = await beginRefreshRun(db, { mint: args.mint, runKey: args.runKey, dataMode: sources.mode, now: now() });
+  const begun = await beginRefreshRun(db, { mint: args.mint, runKey: args.runKey, dataMode: mode, now: now() });
   if (begun.kind === "reused") {
     return {
       kind: "assessed",
@@ -289,23 +304,25 @@ export async function refreshAsset(
 
     // 9. Canonical report and hash. The public ID is bound into the digest, so it is created first.
     const publicId = newPublicId();
+    const evidence: EvidenceRecord[] = sources.evidence.drain();
     const inputs = {
       riskInput,
       collateral: { primary, markets: collateralList },
       providerCalls: calls,
-      dataMode: sources.mode,
+      dataMode: mode,
+      evidence: evidence.map(summarize),
     };
     const results = { riskResult: result };
     const classification = {
       status,
-      dataMode: sources.mode,
+      dataMode: mode,
       completeness: result.completeness.level,
       collateralStatus: primary.status,
     };
     const reportHash = assessmentDigest({ publicId, assessedAt, classification, inputs, results });
 
     // 10. Persist the assessment and close the run in one transaction.
-    const values: AssessmentInsert = {
+    const values: AssessmentValues = {
       publicId,
       assetId: asset.id,
       refreshRunId: runId,
@@ -313,7 +330,7 @@ export async function refreshAsset(
       status,
       completeness: result.completeness.level,
       collateralStatus: primary.status,
-      dataMode: sources.mode,
+      dataMode: mode,
       assessmentQuantity: quantity,
       outputMint: SOLANA_MINTS.USDC,
       referencePriceUsd: token.priceUsd,
@@ -331,7 +348,7 @@ export async function refreshAsset(
         completeness: result.completeness,
         flags: result.flags,
         providerFailures: providerFailures.map((c) => ({ name: c.name, code: c.code })),
-        dataMode: sources.mode,
+        dataMode: mode,
       },
       reportHash,
       scenarios: result.scenarios.map((s) => ({
@@ -391,7 +408,7 @@ export async function refreshAsset(
           checkedAt: new Date(c.checkedAt),
         })),
     };
-    const assessmentId = await insertAssessment(db, values);
+    const assessmentId = await insertAssessment(db, { ...values, evidence });
     await finishRefreshRun(db, runId, {
       status: status === "complete" ? "succeeded" : "incomplete",
       providerStatus: calls,

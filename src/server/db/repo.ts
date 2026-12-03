@@ -1,5 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
+import type { EvidenceRecord } from "@/server/provenance/collector";
 import {
   assessmentScenarios,
   assessments,
@@ -7,6 +8,7 @@ import {
   attestations,
   collateralListings,
   marketSnapshots,
+  providerEvidence,
   poolSnapshots,
   refreshRuns,
 } from "@/server/db/schema";
@@ -159,6 +161,8 @@ export function isUniqueViolation(err: unknown): boolean {
 }
 
 export interface AssessmentInsert {
+  /** Provider evidence committed with the assessment. Summaries are in inputSnapshot. */
+  evidence: EvidenceRecord[];
   publicId: string;
   assetId: string;
   refreshRunId: string;
@@ -271,6 +275,26 @@ export async function insertAssessment(db: Db, a: AssessmentInsert): Promise<str
       .returning({ id: assessments.id });
     if (!row) throw new Error("Assessment insert returned no row.");
 
+    if (a.evidence.length > 0) {
+      await tx.insert(providerEvidence).values(
+        a.evidence.map((e) => ({
+          assessmentId: row.id,
+          sequence: e.sequence,
+          provider: e.provider,
+          host: e.host,
+          endpoint: e.endpoint,
+          requestFingerprint: e.requestFingerprint,
+          httpStatus: e.httpStatus,
+          bodySha256: e.bodySha256,
+          body: e.body,
+          fetchedAt: new Date(e.fetchedAt),
+          environment: e.environment,
+          ingestionSource: e.ingestionSource,
+          signingKey: e.signingKey,
+          signature: e.signature,
+        })),
+      );
+    }
     if (a.scenarios.length > 0) {
       await tx.insert(assessmentScenarios).values(a.scenarios.map((s) => ({ ...s, assessmentId: row.id, assumptions: s.assumptions })));
     }
@@ -328,6 +352,26 @@ export async function insertAssessment(db: Db, a: AssessmentInsert): Promise<str
     }
     return row.id;
   });
+}
+
+/** Evidence rows as stored. Each row is converted back to the record shape the gate verifies. */
+export async function findEvidenceForAssessment(db: Db, assessmentId: string): Promise<EvidenceRecord[]> {
+  const rows = await db.select().from(providerEvidence).where(eq(providerEvidence.assessmentId, assessmentId)).orderBy(providerEvidence.sequence);
+  return rows.map((r) => ({
+    sequence: r.sequence,
+    provider: r.provider,
+    host: r.host,
+    endpoint: r.endpoint,
+    requestFingerprint: r.requestFingerprint,
+    httpStatus: r.httpStatus,
+    bodySha256: r.bodySha256,
+    body: r.body,
+    fetchedAt: r.fetchedAt.toISOString(),
+    environment: r.environment,
+    ingestionSource: r.ingestionSource,
+    signingKey: r.signingKey,
+    signature: r.signature,
+  }));
 }
 
 export async function findAssessmentByPublicId(db: Db, publicId: string) {

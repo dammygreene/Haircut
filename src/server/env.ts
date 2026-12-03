@@ -22,6 +22,13 @@ const schema = z.object({
   SOLANA_RPC_URL: z.url().default("https://api.devnet.solana.com"),
   SOLANA_EXPLORER_BASE_URL: z.url().default("https://explorer.solana.com"),
 
+  /** Ingestion signing key (base58 secret or JSON array). Required to capture live evidence. */
+  HAIRCUT_EVIDENCE_SIGNING_KEY: z.string().default(""),
+  /** Trusted ingestion public key. Publishing accepts only evidence signed by this key. */
+  HAIRCUT_EVIDENCE_PUBLIC_KEY: z.string().default(""),
+  /** Evidence older than this, at publish time, is rejected. */
+  ATTESTATION_MAX_EVIDENCE_AGE_SECONDS: z.coerce.number().int().min(60).max(3600).default(900),
+
   HAIRCUT_PUBLISHER_SECRET_KEY: z.string().default(""),
   HAIRCUT_PUBLISHER_PUBLIC_KEY: z.string().default(""),
   ATTESTATION_PUBLISHING: z.enum(["disabled", "enabled"]).default("disabled"),

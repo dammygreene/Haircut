@@ -179,6 +179,33 @@ export const assessments = pgTable(
   ],
 );
 
+/**
+ * Provider evidence captured by a refresh run, committed with the assessment (see
+ * src/server/provenance). Rows are append-only: a trigger in 0002 rejects UPDATE and DELETE.
+ */
+export const providerEvidence = pgTable(
+  "provider_evidence",
+  {
+    id: pk(),
+    assessmentId: uuid("assessment_id").notNull().references(() => assessments.id),
+    sequence: integer("sequence").notNull(),
+    provider: text("provider").notNull(),
+    host: text("host").notNull(),
+    endpoint: text("endpoint").notNull(),
+    requestFingerprint: text("request_fingerprint").notNull(),
+    httpStatus: integer("http_status").notNull(),
+    bodySha256: text("body_sha256").notNull(),
+    body: text("body").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+    environment: text("environment").notNull(),
+    ingestionSource: text("ingestion_source", { enum: ["live-http", "recorded-fixture", "test-transport"] }).notNull(),
+    signingKey: text("signing_key").notNull(),
+    signature: text("signature").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("provider_evidence_assessment_seq_uq").on(t.assessmentId, t.sequence)],
+);
+
 export const assessmentScenarios = pgTable(
   "assessment_scenarios",
   {

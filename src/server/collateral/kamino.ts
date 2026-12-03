@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { requestJson, ProviderError } from "@/server/providers/http";
+import { requestJson, ProviderError, type RawProviderResponse } from "@/server/providers/http";
 import type { CollateralSource, ReserveEvidence } from "@/domain/collateral";
 
 /**
@@ -28,6 +28,7 @@ export interface KaminoFetchOptions {
   baseUrl?: string;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  capture?: (raw: RawProviderResponse) => void;
 }
 
 export async function fetchKaminoReserves(opts: KaminoFetchOptions): Promise<CollateralSource> {
@@ -41,6 +42,7 @@ export async function fetchKaminoReserves(opts: KaminoFetchOptions): Promise<Col
       url: endpoint,
       fetchImpl: opts.fetchImpl,
       sleep: opts.sleep,
+      capture: opts.capture,
       timeoutMs: 15_000,
       retries: 2,
     });

@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { getEnv } from "@/server/env";
-import { ProviderError, requestJson } from "@/server/providers/http";
+import { ProviderError, requestJson, type RawProviderResponse } from "@/server/providers/http";
 
 /**
  * Jupiter Swap V2, quote-only. This adapter calls GET /order with NO taker, so Jupiter returns
@@ -59,6 +59,7 @@ export interface JupiterConfig {
   apiKey: string;
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
+  capture?: (raw: RawProviderResponse) => void;
 }
 
 export function jupiterConfigFromEnv(): JupiterConfig {
@@ -94,6 +95,7 @@ export async function getQuoteOnly(
     headers,
     fetchImpl: cfg.fetchImpl,
     sleep: cfg.sleep,
+    capture: cfg.capture,
     timeoutMs: 8_000,
     retries: 1,
   });

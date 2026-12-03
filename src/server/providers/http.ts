@@ -36,9 +36,20 @@ export class ProviderError extends Error {
   }
 }
 
+/** A raw response exactly as received, before any parsing. Provenance is built from this. */
+export interface RawProviderResponse {
+  provider: string;
+  url: string;
+  status: number;
+  rawBody: string;
+  fetchedAt: string;
+}
+
 export interface HttpRequest {
   provider: string;
   url: string;
+  /** Receives every response that arrives, including failures. Headers are never passed. */
+  capture?: (raw: RawProviderResponse) => void;
   headers?: Record<string, string>;
   timeoutMs?: number;
   /** Number of retries after the first attempt. */
@@ -108,12 +119,14 @@ export async function requestJson(req: HttpRequest): Promise<HttpResult> {
         signal: AbortSignal.timeout(timeoutMs),
         cache: "no-store",
       });
+      const rawBody = await res.text();
       const fetchedAt = new Date().toISOString();
+      req.capture?.({ provider: req.provider, url: req.url, status: res.status, rawBody, fetchedAt });
 
       if (res.ok) {
         let body: unknown;
         try {
-          body = await res.json();
+          body = JSON.parse(rawBody);
         } catch {
           throw new ProviderError(req.provider, "BAD_RESPONSE", `${req.provider} returned a body that is not JSON.`, res.status);
         }

@@ -4,6 +4,7 @@ import { applyMigrations } from "@/server/db/migrate";
 import { getEnv } from "@/server/env";
 import { refreshAsset } from "@/server/pipeline/refresh";
 import { assertLiveConfigured, liveSources } from "@/server/pipeline/sources";
+import { assertProductionConfig } from "@/server/provenance/policy";
 import { SOLANA_MINTS } from "@/domain/methodology";
 
 /**
@@ -19,6 +20,7 @@ function arg(name: string): string | undefined {
 async function main() {
   assertLiveConfigured();
   const env = getEnv();
+  assertProductionConfig(env);
   const mint = arg("mint") ?? SOLANA_MINTS.SOL;
   const runKey = arg("run-key") ?? `scheduled-${new Date().toISOString().slice(0, 13)}`;
   const handle = await openDatabase(env.DATABASE_URL);

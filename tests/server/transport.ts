@@ -1,6 +1,16 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { Keypair } from "@solana/web3.js";
+import { CoinGeckoClient } from "@/server/providers/coingecko";
+import { getQuoteOnly } from "@/server/providers/jupiter";
+import { fetchKaminoReserves } from "@/server/collateral/kamino";
+import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
+import type { ManualReview } from "@/domain/collateral";
 import { recordedFetch } from "@/server/pipeline/sources";
+import type { PipelineSources } from "@/server/pipeline/refresh";
+import { EvidenceCollector } from "@/server/provenance/collector";
+import { PRODUCTION_HOSTS, type ProvenancePolicy } from "@/server/provenance/policy";
 
 /**
  * Test-only transport that replays recorded fixtures by parsed URL path (query strings ignored).
@@ -94,4 +104,48 @@ export function kaminoOverrideFetch(
     if (out instanceof Response) return out;
     return new Response(JSON.stringify(out), { status: 200, headers: { "content-type": "application/json" } });
   }) as unknown as typeof fetch;
+}
+
+/**
+ * Test ingestion identity. Deterministic, so a test policy can trust it. Evidence signed with it
+ * is marked test-transport and is rejected by the production policy.
+ */
+export function testSigner(): Keypair {
+  return Keypair.fromSeed(createHash("sha256").update("haircut-test-ingestion-v1").digest());
+}
+
+export function testCollector(): EvidenceCollector {
+  return new EvidenceCollector({ ingestionSource: "test-transport", environment: "test", signer: testSigner() });
+}
+
+/** Policy for tests: trusts only the test identity and only test-transport evidence. */
+export function testPolicy(overrides: Partial<ProvenancePolicy> = {}): ProvenancePolicy {
+  return {
+    environment: "test",
+    trustedKeys: [testSigner().publicKey.toBytes()],
+    allowedIngestion: ["test-transport"],
+    allowedHosts: PRODUCTION_HOSTS,
+    maxEvidenceAgeMs: 15 * 60_000,
+    production: false,
+    ...overrides,
+  };
+}
+
+/** Test sources. Every client captures into the given collector, as the live sources do. */
+export function testSources(
+  fetchImpl: typeof fetch,
+  opts: { collector?: EvidenceCollector; manualReviews?: Record<string, ManualReview> } = {},
+): PipelineSources {
+  const collector = opts.collector ?? testCollector();
+  const capture = collector.capture;
+  const cg = new CoinGeckoClient({ baseUrl: "https://pro-api.coingecko.com/api/v3", apiKey: "t", fetchImpl, sleep: noSleep, useCache: false, capture });
+  const jup = { baseUrl: "https://lite-api.jup.ag/swap/v2", apiKey: "", fetchImpl, sleep: noSleep, capture };
+  return {
+    evidence: collector,
+    coingecko: cg,
+    quote: (a) => getQuoteOnly(jup, a),
+    collateral: () =>
+      Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: noSleep, capture }))),
+    manualReviews: opts.manualReviews,
+  };
 }

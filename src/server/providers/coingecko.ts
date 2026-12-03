@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { getEnv } from "@/server/env";
-import { ProviderError, requestJson } from "@/server/providers/http";
+import { ProviderError, requestJson, type RawProviderResponse } from "@/server/providers/http";
 import { sharedCache } from "@/server/providers/cache";
 
 /**
@@ -14,7 +14,7 @@ const SOLANA = "solana";
 
 const numStr = z.string().nullable().optional();
 
-const tokenSchema = z.object({
+export const tokenSchema = z.object({
   data: z.object({
     id: z.string(),
     attributes: z.object({
@@ -103,6 +103,7 @@ export interface CoinGeckoConfig {
   fetchImpl?: typeof fetch;
   sleep?: (ms: number) => Promise<void>;
   useCache?: boolean;
+  capture?: (raw: RawProviderResponse) => void;
 }
 
 export function coinGeckoConfigFromEnv(): CoinGeckoConfig {
@@ -134,6 +135,7 @@ export class CoinGeckoClient {
       headers: { "x-cg-pro-api-key": this.cfg.apiKey },
       fetchImpl: this.cfg.fetchImpl,
       sleep: this.cfg.sleep,
+      capture: this.cfg.capture,
     });
     return Object.assign({}, res.body as object, { fetchedAt: res.fetchedAt }) as unknown & FetchedAt;
   }

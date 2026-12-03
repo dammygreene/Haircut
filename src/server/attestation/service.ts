@@ -5,7 +5,10 @@ import nacl from "tweetnacl";
 import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "@/server/db/client";
 import { assessments, attestations } from "@/server/db/schema";
-import { findAssessmentByPublicId, findAttestationForAssessment } from "@/server/db/repo";
+import { findAssessmentByPublicId, findAttestationForAssessment, findEvidenceForAssessment } from "@/server/db/repo";
+import { assets } from "@/server/db/schema";
+import { evaluateProvenance } from "@/server/provenance/gate";
+import type { ProvenancePolicy } from "@/server/provenance/policy";
 import { staticAccountKeys, type SolanaRpc } from "@/server/attestation/rpc";
 import { CONFIRM_POLL_ATTEMPTS, CONFIRM_POLL_INTERVAL_MS, MEMO_PROGRAMS_FOR_VERIFICATION, MEMO_PROGRAM_CURRENT } from "@/server/attestation/constants";
 import { buildMemoPayload, parseMemoPayload } from "@/domain/canonical";
@@ -63,6 +66,8 @@ export class AttestationRequestError extends Error {
 }
 
 export interface PublishDeps {
+  /** Trusted provenance policy. Built from runtime configuration, never from the assessment. */
+  policy: ProvenancePolicy;
   db: Db;
   rpc: SolanaRpc;
   publisher: Keypair;
@@ -244,15 +249,40 @@ export async function requestAttestation(deps: PublishDeps, publicId: string): P
   const sleep = deps.sleep ?? defaultSleep;
   const a = await findAssessmentByPublicId(deps.db, publicId);
   if (!a) throw new AttestationRequestError(404, "NOT_FOUND", "No assessment matches this ID.");
-  if (a.dataMode !== "live") {
-    throw new AttestationRequestError(422, "ASSESSMENT_NOT_LIVE", "Recorded assessments are never attested. Only live assessments can be published.");
-  }
   if (a.status !== "complete") {
     throw new AttestationRequestError(422, "ASSESSMENT_NOT_COMPLETE", "Only complete assessments can be attested. This one is incomplete.");
   }
   const recomputed = recomputeDigest(a);
   if (recomputed !== a.reportHash) {
     throw new AttestationRequestError(500, "INTEGRITY_FAILED", "The stored report no longer matches its digest. Nothing was published.");
+  }
+
+  // Provenance gate. Decided from the stored evidence and the trusted policy, before any row is
+  // claimed, signed or sent. Every failure is reported, so a refusal can be explained.
+  const [asset] = await deps.db.select({ mint: assets.mintAddress }).from(assets).where(eq(assets.id, a.assetId)).limit(1);
+  if (!asset) throw new AttestationRequestError(500, "INTERNAL", "The assessed asset is missing.");
+  const failures = evaluateProvenance({
+    assessment: {
+      publicId: a.publicId,
+      mint: asset.mint,
+      assessedAt: a.assessedAt,
+      status: a.status,
+      completeness: a.completeness,
+      dataMode: a.dataMode,
+      referencePriceUsd: a.referencePriceUsd ?? "",
+      inputSnapshot: a.inputSnapshot,
+      resultSnapshot: a.resultSnapshot,
+    },
+    evidence: await findEvidenceForAssessment(deps.db, a.id),
+    policy: deps.policy,
+    now: now(),
+  });
+  if (failures.length > 0) {
+    throw new AttestationRequestError(
+      422,
+      "PROVENANCE_REJECTED",
+      `Provenance check failed; nothing was published (${[...new Set(failures.map((f) => f.code))].join(", ")}).`,
+    );
   }
 
   // Claim the attestation row. Insert-if-absent is atomic, so concurrent requests see one row.

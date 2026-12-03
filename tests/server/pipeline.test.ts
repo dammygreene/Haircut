@@ -6,16 +6,11 @@ import { assessments, assessmentScenarios, collateralListings, refreshRuns, asse
 import { countRows, findAssessmentByPublicId, RunInProgressError } from "@/server/db/repo";
 import { refreshAsset, type PipelineSources } from "@/server/pipeline/refresh";
 import { recordedSources, recordedFetch } from "@/server/pipeline/sources";
-import { syntheticCompleteFetch } from "./transport";
-import { CoinGeckoClient } from "@/server/providers/coingecko";
-import { fetchKaminoReserves } from "@/server/collateral/kamino";
-import { COLLATERAL_MARKETS } from "@/server/collateral/registry";
-import { getQuoteOnly } from "@/server/providers/jupiter";
+import { syntheticCompleteFetch, testSources } from "./transport";
 import { assessmentDigest } from "@/domain/report";
 import { SOLANA_MINTS } from "@/domain/methodology";
 
 const SOL = SOLANA_MINTS.SOL;
-const noSleep = async () => {};
 
 /** drizzle wraps driver errors; the database message is on the cause. */
 async function expectDbRejection(p: PromiseLike<unknown>, pattern: RegExp): Promise<void> {
@@ -46,14 +41,7 @@ function counting(base: typeof fetch) {
 }
 
 function sourcesFrom(fetchImpl: typeof fetch): PipelineSources {
-  const cg = new CoinGeckoClient({ baseUrl: "https://recorded.invalid/api/v3", apiKey: "t", fetchImpl, sleep: noSleep, useCache: false });
-  const jup = { baseUrl: "https://recorded.invalid/swap/v2", apiKey: "", fetchImpl, sleep: noSleep };
-  return {
-    mode: "recorded",
-    coingecko: cg,
-    quote: (a) => getQuoteOnly(jup, a),
-    collateral: () => Promise.all(COLLATERAL_MARKETS.map((m) => fetchKaminoReserves({ protocol: m.protocol, marketId: m.marketId, fetchImpl, sleep: noSleep }))),
-  };
+  return testSources(fetchImpl);
 }
 
 describe("refresh pipeline, recorded fixtures", () => {
