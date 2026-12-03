@@ -95,8 +95,23 @@ describe("Jupiter quote-only adapter", () => {
     const body = { ...fixture("jupiter/order-sol-to-usdc-1sol.json"), outAmount: "0" };
     const f = fakeFetch(body);
     await expect(
-      getQuoteOnly(cfg(f.impl), { inputMint: "a", outputMint: "b", amountRaw: "1" }),
+      getQuoteOnly(cfg(f.impl), {
+        inputMint: "So11111111111111111111111111111111111111112",
+        outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        amountRaw: "1000000000",
+      }),
     ).rejects.toMatchObject({ code: "NO_ROUTE" });
+  });
+
+  it("rejects a quote for a different amount or pair than requested", async () => {
+    const f = fakeFetch(fixture("jupiter/order-sol-to-usdc-1sol.json"));
+    await expect(
+      getQuoteOnly(cfg(f.impl), {
+        inputMint: "So11111111111111111111111111111111111111112",
+        outputMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        amountRaw: "2000000000",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_RESPONSE" });
   });
 
   it("rejects a non-integer amount before any network call", async () => {

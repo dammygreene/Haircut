@@ -1,0 +1,10 @@
+[
+  {"reserve":"d4A2prbA2whesmvHaL88BH6Ewn5N4bTSU2Ze8P6Bc4Q","liquidityToken":"SOL","liquidityTokenMint":"So11111111111111111111111111111111111111112","maxLtv":"0.74","totalSupplyUsd":"167967289.21471193753"},
+  {"reserve":"StGKGcLQoTsWzQ1tFY2bWqrdiuBhqdFE4niiAutQxQB","liquidityToken":"dSOL","liquidityTokenMint":"Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ","maxLtv":"0.65","totalSupplyUsd":"146454499.12546657813"},
+  {"reserve":"febGYTnFX4GbSGoFHFeJXUHgNaK53fB23uDins9Jp1E","liquidityToken":"ETH","liquidityTokenMint":"7vfCXTUXx5WJV5JADk17DUJ4ksgau7utNKj4b963voxs","maxLtv":"0.75","totalSupplyUsd":"1982993.5108141218603"},
+  {"reserve":"2UFz8kwraHybFyKhGQRwAsE5NtNpAhWs2X5grGoS7hnQ","liquidityToken":"picoSOL","liquidityTokenMint":"picobAEvs6w7QEknPce34wAE4gknZA9v5tTonnmHYdX","maxLtv":"0.45","totalSupplyUsd":"341372.39136163511712"},
+  {"reserve":"2gc9Dm1eB6UgVYFBUN9bWks6Kes9PbWSaPaa9DqyvEiN","liquidityToken":"PYUSD","liquidityTokenMint":"2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo","maxLtv":"0.8","totalSupplyUsd":"28937295.347278542421"},
+  {"reserve":"37Jk2zkz23vkAYBT66HM2gaqJuNg2nYLsCreQAVt5MWK","liquidityToken":"cbBTC","liquidityTokenMint":"cbbtcf3aa214zXHbiAZQwf4122FBYbraNdFqgw4iMij","maxLtv":"0.79","totalSupplyUsd":"35332208.78807091241"},
+  {"reserve":"4AFAGAm5G8fkcKy7QerL88E7BiSE22ZRbvJzvaKjayor","liquidityToken":"JUP","liquidityTokenMint":"JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN","maxLtv":"0","totalSupplyUsd":"60378.473064669192"},
+  {"reserve":"5xXxt9uVHrcT5b1KveAT5ZWgk2f74aDjnLEDDEeAxgpN","liquidityToken":"USDC","liquidityTokenMint":"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v","maxLtv":"0.8","totalSupplyUsd":"0.099955909"}
+]

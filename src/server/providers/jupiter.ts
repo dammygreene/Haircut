@@ -107,6 +107,11 @@ export async function getQuoteOnly(
   if (body.transaction !== undefined && body.transaction !== null) {
     throw new ProviderError(PROVIDER, "BAD_RESPONSE", "Quote-only request unexpectedly returned a transaction; refusing to use it.");
   }
+  // The quote must answer exactly the question asked. A different amount or pair means the
+  // output cannot be attributed to this sale, so it is rejected rather than valued.
+  if (body.inAmount !== params.amountRaw || body.inputMint !== params.inputMint || body.outputMint !== params.outputMint) {
+    throw new ProviderError(PROVIDER, "BAD_RESPONSE", "Quote does not match the requested amount or pair; refusing to use it.");
+  }
   if (!body.outAmount || body.outAmount === "0") {
     throw new ProviderError(PROVIDER, "NO_ROUTE", "No executable route was returned for this pair and amount.");
   }
