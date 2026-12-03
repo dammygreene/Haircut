@@ -13,7 +13,7 @@ const PROVIDER = "Kamino";
 export const KAMINO_BASE_URL = "https://api.kamino.finance";
 export const KAMINO_ENV = "mainnet-beta";
 
-const reserveSchema = z
+export const reserveSchema = z
   .object({
     reserve: z.string().min(32),
     liquidityToken: z.string(),

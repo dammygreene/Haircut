@@ -88,8 +88,9 @@ export function liveCollector(env: ServerEnv = getEnv()): EvidenceCollector {
     throw new ConfigurationError(["HAIRCUT_EVIDENCE_SIGNING_KEY is required to capture live evidence."]);
   }
   const signer = parseSecret(env.HAIRCUT_EVIDENCE_SIGNING_KEY);
-  if (env.HAIRCUT_EVIDENCE_PUBLIC_KEY.trim() && env.HAIRCUT_EVIDENCE_PUBLIC_KEY.trim() !== signer.publicKey.toBase58()) {
-    throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY does not match HAIRCUT_EVIDENCE_SIGNING_KEY."]);
+  const trusted = parseTrustedKeys(env.HAIRCUT_EVIDENCE_PUBLIC_KEY).map((k) => bs58.encode(k));
+  if (!trusted.includes(signer.publicKey.toBase58())) {
+    throw new ConfigurationError(["HAIRCUT_EVIDENCE_SIGNING_KEY is not in HAIRCUT_EVIDENCE_PUBLIC_KEY, so its evidence would be refused."]);
   }
   return new EvidenceCollector({ ingestionSource: "live-http", environment: env.APP_ENV, signer });
 }
@@ -99,20 +100,33 @@ export function liveCollector(env: ServerEnv = getEnv()): EvidenceCollector {
  * environment, from production hosts, signed by the configured ingestion key. Recorded and
  * test evidence are never accepted here.
  */
+/**
+ * Trusted ingestion public keys: a comma-separated list in HAIRCUT_EVIDENCE_PUBLIC_KEY. More than one
+ * key is allowed only during a rotation window (docs/operations/INGESTION_KEY_ROTATION.md).
+ */
+export function parseTrustedKeys(raw: string): Uint8Array[] {
+  const parts = raw.split(",").map((s) => s.trim()).filter(Boolean);
+  if (parts.length === 0) throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY is required to verify evidence."]);
+  const seen = new Set<string>();
+  return parts.map((p) => {
+    let bytes: Uint8Array;
+    try {
+      bytes = bs58.decode(p);
+    } catch {
+      throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY contains a value that is not valid base58."]);
+    }
+    if (bytes.length !== 32) throw new ConfigurationError(["Every HAIRCUT_EVIDENCE_PUBLIC_KEY entry must be 32 bytes."]);
+    if (seen.has(p)) throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY lists the same key twice."]);
+    seen.add(p);
+    return bytes;
+  });
+}
+
 export function runtimePolicy(env: ServerEnv = getEnv()): ProvenancePolicy {
   assertProductionConfig(env);
-  const pub = env.HAIRCUT_EVIDENCE_PUBLIC_KEY.trim();
-  if (!pub) throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY is required to verify evidence."]);
-  let keyBytes: Uint8Array;
-  try {
-    keyBytes = bs58.decode(pub);
-  } catch {
-    throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY is not valid base58."]);
-  }
-  if (keyBytes.length !== 32) throw new ConfigurationError(["HAIRCUT_EVIDENCE_PUBLIC_KEY must be 32 bytes."]);
   return {
     environment: env.APP_ENV,
-    trustedKeys: [keyBytes],
+    trustedKeys: parseTrustedKeys(env.HAIRCUT_EVIDENCE_PUBLIC_KEY),
     allowedIngestion: ["live-http"],
     allowedHosts: PRODUCTION_HOSTS,
     maxEvidenceAgeMs: env.ATTESTATION_MAX_EVIDENCE_AGE_SECONDS * 1000,

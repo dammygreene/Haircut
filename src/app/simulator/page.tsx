@@ -1,22 +1,35 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/components/page-header";
-import { Badge } from "@/components/badge";
-import { NotAvailable } from "@/components/not-available";
+import { PageShell } from "@/components/page-shell";
+import { Panel } from "@/components/panel";
+import { Simulator } from "@/components/simulator";
+import { EmptyState, ErrorState, RecordedNotice } from "@/components/states";
+import { loadLatestSummaries } from "@/server/read/assessments";
+import { readStore } from "@/server/read/safe";
 
-export const metadata: Metadata = { title: "Simulator" };
+export const metadata: Metadata = { title: "Stress simulator" };
+export const dynamic = "force-dynamic";
 
-export default function SimulatorPage() {
+export default async function SimulatorPage({ searchParams }: { searchParams: Promise<{ a?: string }> }) {
+  const { a } = await searchParams;
+  const result = await readStore((db) => loadLatestSummaries(db));
   return (
-    <>
-      <PageHeader
-        eyebrow="Stress simulation"
-        title="Stress simulator"
-        description="Apply a price shock and a liquidity reduction to an assessed asset. Results are SIMULATED and are not forecasts."
-      />
-      <Badge tone="simulated">Simulated</Badge>
-      <div className="mt-4 rounded-[var(--radius-card)] border border-border bg-surface-1 p-8">
-        <NotAvailable reason="The simulator needs a stored assessment to start from. Refresh data to enable it." />
-      </div>
-    </>
+    <PageShell
+      eyebrow="Interactive stress"
+      title="Stress simulator"
+      description="Move the price shock and liquidity reduction. The methodology reruns on the stored inputs of one assessment, so you see how recovery responds without any new market data."
+    >
+      {!result.ok ? <ErrorState message={result.message} /> : null}
+      {result.ok && result.data.length === 0 ? (
+        <Panel>
+          <EmptyState title="Nothing to simulate yet" body="A simulation needs a stored assessment with its inputs. Seed the recorded data or run a refresh first." action={{ href: "/", label: "Back to overview" }} />
+        </Panel>
+      ) : null}
+      {result.ok && result.data.length > 0 ? (
+        <>
+          {result.data.some((x) => x.dataMode === "recorded") ? <RecordedNotice /> : null}
+          <Simulator assessments={result.data} initialPublicId={a ?? null} />
+        </>
+      ) : null}
+    </PageShell>
   );
 }

@@ -55,7 +55,7 @@ const poolAttributes = z.object({
     .optional(),
 });
 
-const poolResourceSchema = z.object({
+export const poolResourceSchema = z.object({
   id: z.string(),
   type: z.string().optional(),
   attributes: poolAttributes,
@@ -68,10 +68,10 @@ const poolResourceSchema = z.object({
     .optional(),
 });
 
-const poolsListSchema = z.object({ data: z.array(poolResourceSchema) });
-const poolDetailSchema = z.object({ data: poolResourceSchema });
+export const poolsListSchema = z.object({ data: z.array(poolResourceSchema) });
+export const poolDetailSchema = z.object({ data: poolResourceSchema });
 
-const ohlcvSchema = z.object({
+export const ohlcvSchema = z.object({
   data: z.object({
     attributes: z.object({ ohlcv_list: z.array(z.array(z.number())) }),
   }),
@@ -83,7 +83,7 @@ const ohlcvSchema = z.object({
     .optional(),
 });
 
-const simplePriceSchema = z.object({
+export const simplePriceSchema = z.object({
   data: z.object({
     attributes: z.object({ token_prices: z.record(z.string(), z.string().nullable()) }),
   }),

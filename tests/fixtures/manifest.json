@@ -1,0 +1,56 @@
+{
+  "recordedOn": "2026-12-03",
+  "hashAlgorithm": "sha256",
+  "files": {
+    "coingecko/pool-8cMg-detail.json": {
+      "sha256": "22c98b60c9ec5ca26fd1c520e00cb764f843a8b1ce21aeace29a4797fe903c74",
+      "source": "GeckoTerminal /api/v2 pools/8cMg\u2026",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "poolDetailSchema"
+    },
+    "coingecko/pool-8cMg-ohlcv-day.json": {
+      "sha256": "47a6a77c25601a528bc302b28b0e167473f451ca7779d9280f6f8b9f675b326b",
+      "source": "GeckoTerminal /api/v2 pools/8cMg\u2026/ohlcv/day",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "ohlcvSchema"
+    },
+    "coingecko/pool-8cMg-trades.json": {
+      "sha256": "d6d107ea2027c1b454d98182c1b1689aa1e4ec2daa6f92d3eded5a450f5fbc52",
+      "source": "GeckoTerminal /api/v2 pools/8cMg\u2026/trades",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "tradesSchema"
+    },
+    "coingecko/simple-token-price-sol-usdc.json": {
+      "sha256": "0832068a06adb3d073015c268619dc91b3174f19fa89402230ff04c8c10f16e2",
+      "source": "GeckoTerminal /api/v2 simple/networks/solana/token_price",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "simplePriceSchema"
+    },
+    "coingecko/sol-token.json": {
+      "sha256": "d329183d3814e90f0ffa4f7dab0dde2b8b3112bc946b29fdddf3c9d6734e1c20",
+      "source": "GeckoTerminal /api/v2 tokens/So111\u2026112 (CoinGecko Onchain schema)",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "tokenSchema"
+    },
+    "coingecko/sol-top-pools.json": {
+      "sha256": "28af8ecf4bfe0458b0dfd429df9876f98bfdeadcc94af9ba050b8146fe5b251d",
+      "source": "GeckoTerminal /api/v2 tokens/So111\u2026112/pools",
+      "trimmed": true,
+      "schema": "poolsListSchema",
+      "note": "file contains 3 pools (checked by count). The size of the original page is not recorded and cannot be re-verified offline."
+    },
+    "jupiter/order-sol-to-usdc-1sol.json": {
+      "sha256": "57fd117eaab8954c4dddf8ff9453bd3f7cec409d48ba3e2670eb9e9e0db01c89",
+      "source": "lite-api.jup.ag /swap/v2/order (quote only, no taker)",
+      "trimmed": "not stated in the original transcription notes",
+      "schema": "orderSchema"
+    },
+    "kamino/reserves-metrics-main-market-partial.json": {
+      "sha256": "e62ea1b68406e109a8f5ff08edbb2e7f5c4023224a62559f2fb42cd7de45ab39",
+      "source": "api.kamino.finance reserves/metrics, first chunk",
+      "trimmed": true,
+      "schema": "reserveListSchema",
+      "note": "file contains 8 reserves (checked by count). The \"3 chunks\" figure comes from the original fetch log and cannot be re-verified offline."
+    }
+  }
+}

@@ -14,7 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
+    include: ["tests/**/*.test.ts", "tests/**/*.test.tsx"],
     // Database integration tests share one embedded PGlite data dir; keep them serial.
     fileParallelism: false,
     testTimeout: 30_000,

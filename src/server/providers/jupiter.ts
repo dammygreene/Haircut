@@ -12,7 +12,7 @@ import { ProviderError, requestJson, type RawProviderResponse } from "@/server/p
 
 const PROVIDER = "Jupiter";
 
-const orderSchema = z.object({
+export const orderSchema = z.object({
   inAmount: z.string(),
   outAmount: z.string(),
   priceImpactPct: z.string().nullable().optional(),

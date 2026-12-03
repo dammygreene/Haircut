@@ -26,6 +26,7 @@ import {
   ConfigurationError,
   assertProductionConfig,
   liveCollector,
+  parseTrustedKeys,
   productionViolations,
   runtimePolicy,
   type ProvenancePolicy,
@@ -387,6 +388,38 @@ describe("provenance: record verification and capture", () => {
     const [rec] = (await gateInput(db, out.publicId)).evidence;
     expect(canonicalJson(summarize(rec!))).toBe(canonicalJson(summarize({ ...rec! })));
     expect(new EvidenceCollector({ ingestionSource: "test-transport", environment: "test", signer: testSigner() })).toBeTruthy();
+  });
+});
+
+describe("ingestion-key rotation", () => {
+  it("parses a comma-separated set of trusted keys and refuses malformed or duplicate entries", () => {
+    const a = Keypair.generate().publicKey.toBase58();
+    const b = Keypair.generate().publicKey.toBase58();
+    expect(parseTrustedKeys(`${a}, ${b}`)).toHaveLength(2);
+    expect(() => parseTrustedKeys(`${a},${a}`)).toThrow(/twice/);
+    expect(() => parseTrustedKeys("not-a-key")).toThrow(ConfigurationError);
+    expect(() => parseTrustedKeys("")).toThrow(ConfigurationError);
+  });
+
+  it("during overlap, evidence from either key verifies; after retirement, the old key's evidence is refused", async () => {
+    const db = await freshDb();
+    const out = await seedComplete(db);
+    const input = await gateInput(db, out.publicId);
+    const oldKey = testSigner();
+    const newKey = Keypair.generate();
+    const signedByOld = input.evidence; // test identity acts as the outgoing key
+    const bothTrusted = testPolicy({ trustedKeys: [oldKey.publicKey.toBytes(), newKey.publicKey.toBytes()] });
+    expect(evaluateProvenance({ ...input, policy: bothTrusted, evidence: signedByOld })).toEqual([]);
+    const onlyNew = testPolicy({ trustedKeys: [newKey.publicKey.toBytes()] });
+    expect(codes(evaluateProvenance({ ...input, policy: onlyNew, evidence: signedByOld }))).toContain("UNTRUSTED_KEY");
+  });
+
+  it("the live collector refuses a signer that is not in the trusted set", () => {
+    const signer = Keypair.generate();
+    const env = { APP_ENV: "development", HAIRCUT_EVIDENCE_SIGNING_KEY: bs58.encode(signer.secretKey), HAIRCUT_EVIDENCE_PUBLIC_KEY: testSigner().publicKey.toBase58() } as unknown as ServerEnv;
+    expect(() => liveCollector(env)).toThrow(/not in HAIRCUT_EVIDENCE_PUBLIC_KEY/);
+    const overlap = { ...env, HAIRCUT_EVIDENCE_PUBLIC_KEY: `${testSigner().publicKey.toBase58()},${signer.publicKey.toBase58()}` } as unknown as ServerEnv;
+    expect(liveCollector(overlap).ingestionSource).toBe("live-http");
   });
 });
 

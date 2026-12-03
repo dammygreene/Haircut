@@ -178,7 +178,7 @@ export async function verifyOnchain(args: {
 }
 
 /** Digest recomputed from the stored row alone: snapshots and every bound status column. */
-function recomputeDigest(a: typeof assessments.$inferSelect): string {
+export function recomputeDigest(a: typeof assessments.$inferSelect): string {
   return assessmentDigest({
     publicId: a.publicId,
     assessedAt: a.assessedAt.toISOString(),
