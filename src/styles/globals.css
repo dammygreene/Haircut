@@ -1,0 +1,104 @@
+@import "tailwindcss";
+
+/*
+ * HAIRCUT design tokens (03_VISUAL_DESIGN_SYSTEM.md). Values are adjusted where the
+ * suggested sample values did not meet WCAG AA contrast on the surfaces they sit on.
+ * Contrast notes are kept next to each token; see docs/DESIGN_TOKENS.md.
+ */
+@theme {
+  --color-bg: #0b1015;
+  --color-surface-1: #111922;
+  --color-surface-2: #17212c;
+  --color-surface-3: #1d2935;
+  --color-border: #263442;
+  --color-border-strong: #34465a;
+
+  /* Text: primary/secondary pass AA on every surface; muted is used for metadata >= 12px only */
+  --color-text-primary: #f3f6f8;
+  --color-text-secondary: #b3bfcb;
+  --color-text-muted: #94a2b0;
+
+  --color-accent: #65d6b0;
+  --color-accent-strong: #8fe5c9;
+  --color-accent-ink: #06231a;
+  --color-info: #8cb8ee;
+  --color-warning: #f0c47d;
+  --color-danger: #ef9494;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    Roboto, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-card: 14px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  min-height: 100dvh;
+}
+
+/* Tabular numerals for all figures so columns align */
+.num,
+[data-num] {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Native range inputs: keep the accent colour consistent with the system */
+input[type="range"] {
+  accent-color: var(--color-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Skeleton shimmer is static under reduced motion */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-2) 0%,
+    var(--color-surface-3) 50%,
+    var(--color-surface-2) 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
